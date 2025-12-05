@@ -48,12 +48,9 @@ const MarqueeText = ({
 
   const startScroll = () => {
     translate.setValue(width); // Start off-screen right
-    
-    // ✨ REVISED SPEED CALCULATION for a generally faster pace
-    // Low multiplier (0.08) means high speed value results in a short duration (fast).
-    const pixelSpeed = 10 - (speed * 0.08); // 10 (slowest) down to 2 (fastest)
-    const totalDistance = width + textWidth;
-    const duration = totalDistance * pixelSpeed * 5; // The *5 factor keeps the base speed fast
+  const pixelSpeed = 10 - (speed * 0.1);
+  const totalDistance = width + textWidth;
+  const duration = totalDistance * pixelSpeed * 2;
 
     Animated.loop(
       Animated.timing(translate, {
@@ -77,7 +74,7 @@ const MarqueeText = ({
           transform: [{ translateX: translate }],
           position: 'absolute',
           top: (height - fontSize) / 2, 
-          paddingHorizontal: 20 
+          paddingHorizontal: 20
         }}
       >
         {text}
@@ -125,7 +122,7 @@ export default function LEDBanner() {
 
   // --- State ---
   const [text, setText] = useState("SCROLL ME");
-  const [speed, setSpeed] = useState(65); // ✨ SET TO MEDIUM DEFAULT
+  const [speed, setSpeed] = useState(50); // ✨ SET TO MEDIUM DEFAULT
   const [textHue, setTextHue] = useState(120); 
   const [bgHue, setBgHue] = useState(0);      
   const [isBgBlack, setIsBgBlack] = useState(true); 
@@ -162,7 +159,7 @@ export default function LEDBanner() {
           text={text} 
           speed={speed} 
           color={textColor} 
-          fontSize={windowHeight * 0.8}
+          fontSize={windowHeight * 1.5}
           height={windowHeight}
           width={windowWidth} 
           isRunning={true}

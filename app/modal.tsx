@@ -1,394 +1,539 @@
-import React, { useState, useRef, useEffect } from "react";
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  Animated,
-  StyleSheet,
-  useWindowDimensions,
-  SafeAreaView,
-  StatusBar,
-  Keyboard,
-  TouchableWithoutFeedback,
-  ActivityIndicator,
-  Modal
-} from "react-native";
-import Slider from "@react-native-community/slider";
-import * as ScreenOrientation from "expo-screen-orientation";
-import { Ionicons } from "@expo/vector-icons";
-import { useFonts, VT323_400Regular } from "@expo-google-fonts/vt323";
-import { LinearGradient } from 'expo-linear-gradient';
+"use client"
 
-// --- Helper: Convert Hue (0-360) to Hex/String ---
-const getHSL = (h, s = 100, l = 50) => `hsl(${h}, ${s}%, ${l}%)`;
+import { useEffect, useRef, useState } from "react"
+import { View, StyleSheet, TextInput, Text, TouchableOpacity, ScrollView, Dimensions, StatusBar } from "react-native"
 
-// --- Reusable Marquee Component ---
-const MarqueeText = ({ 
-  text, 
-  speed, 
-  color, 
-  fontSize, 
-  height, 
-  isRunning, 
-  width // Container width 
-}) => {
-  const translate = useRef(new Animated.Value(0)).current;
-  const [textWidth, setTextWidth] = useState(0);
+export default function LEDScrollerApp() {
+  // State management
+  const [text, setText] = useState("Hello World 🎉")
+  const [textColor, setTextColor] = useState("#00ff00")
+  const [backgroundColor, setBackgroundColor] = useState("#000000")
+  const [speed, setSpeed] = useState(5)
+  const [isFullscreen, setIsFullscreen] = useState(false)
+  const [showTextColorPicker, setShowTextColorPicker] = useState(false)
+  const [showBgColorPicker, setShowBgColorPicker] = useState(false)
 
-  // Reset animation when text, speed, or running state changes
+  // Animation refs
+  const scrollXRef = useRef(0)
+  const animationRef = useRef(null)
+  const [, setTrigger] = useState(0)
+
+  const windowWidth = Dimensions.get("window").width
+  const windowHeight = Dimensions.get("window").height
+  const isLandscape = windowWidth > 600
+
+  // Canvas dimensions
+  const canvasWidth = isFullscreen ? windowWidth : 800
+  const canvasHeight = isFullscreen ? windowHeight : 200
+  const fontSize = isFullscreen ? 200 : 80
+  const ledPixelSize = isFullscreen ? 15 : 8
+  const scrollSpeed = (speed / 10) * 14 + 2
+
+  // Animation effect
   useEffect(() => {
-    if (isRunning && textWidth > 0) {
-      startScroll();
-    } else {
-      translate.setValue(width); // Reset to start
-      translate.stopAnimation();
+    let scrollX = canvasWidth
+
+    const animate = () => {
+      scrollX -= scrollSpeed
+      const textWidth = text.length * (fontSize * 0.6)
+      if (scrollX < -textWidth - 50) {
+        scrollX = canvasWidth
+      }
+
+      scrollXRef.current = scrollX
+      setTrigger((prev) => prev + 1)
+      animationRef.current = setTimeout(animate, 1000 / 60)
     }
-  }, [isRunning, text, speed, textWidth, width]);
 
-  const startScroll = () => {
-    translate.setValue(width); // Start off-screen right
-  const pixelSpeed = 10 - (speed * 0.1);
-  const totalDistance = width + textWidth;
-  const duration = totalDistance * pixelSpeed * 2;
+    animate()
+    return () => {
+      if (animationRef.current) clearTimeout(animationRef.current)
+    }
+  }, [text, textColor, backgroundColor, speed, isFullscreen, canvasWidth, fontSize, scrollSpeed])
 
-    Animated.loop(
-      Animated.timing(translate, {
-        toValue: -textWidth, // End when text is fully off-screen left
-        duration: duration,
-        useNativeDriver: true,
-      })
-    ).start();
-  };
-
-  return (
-    <View style={{ width: width, height: height, overflow: 'hidden', justifyContent: 'center' }}>
-      <Animated.Text
-        onLayout={(e) => setTextWidth(e.nativeEvent.layout.width)}
+  const renderCanvas = () => {
+    const ledPixels = Array.from({
+      length: Math.ceil(canvasWidth / ledPixelSize) * Math.ceil(canvasHeight / ledPixelSize),
+    }).map((_, i) => (
+      <View
+        key={i}
         style={{
-          fontFamily: 'VT323_400Regular',
-          fontSize: fontSize,
-          color: color,
-          textShadowColor: color,
-          textShadowRadius: fontSize / 3, // Proportional glow
-          transform: [{ translateX: translate }],
-          position: 'absolute',
-          top: (height - fontSize) / 2, 
-          paddingHorizontal: 20
+          width: ledPixelSize - 2,
+          height: ledPixelSize - 2,
+          backgroundColor: "#ffffff",
+          margin: 1,
         }}
-      >
-        {text}
-      </Animated.Text>
-    </View>
-  );
-};
+      />
+    ))
 
-// --- Color Picker Component ---
-const ColorPicker = ({ label, hue, setHue }) => {
-  const currentColor = getHSL(hue);
-
-  return (
-    <View style={styles.section}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-        <Text style={styles.label}>{label}</Text>
-        <View style={[styles.colorPreview, { backgroundColor: currentColor, borderColor: label.includes('TEXT') ? currentColor : '#FFF' }]} />
-      </View>
-      
-      <View style={styles.gradientContainer}>
-        <LinearGradient
-          colors={['red', 'yellow', 'green', 'cyan', 'blue', 'magenta', 'red']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 0 }}
-          style={StyleSheet.absoluteFill}
-        />
-        <Slider
-          style={{ width: '105%', height: 40, marginLeft: '-2.5%' }}
-          minimumValue={0}
-          maximumValue={360}
-          value={hue}
-          onValueChange={setHue}
-          minimumTrackTintColor="transparent"
-          maximumTrackTintColor="transparent"
-          thumbTintColor="#FFF"
-        />
-      </View>
-    </View>
-  );
-};
-
-export default function LEDBanner() {
-  const [fontsLoaded] = useFonts({ VT323_400Regular });
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-
-  // --- State ---
-  const [text, setText] = useState("SCROLL ME");
-  const [speed, setSpeed] = useState(50); // ✨ SET TO MEDIUM DEFAULT
-  const [textHue, setTextHue] = useState(120); 
-  const [bgHue, setBgHue] = useState(0);      
-  const [isBgBlack, setIsBgBlack] = useState(true); 
-  const [running, setRunning] = useState(false);
-
-  // Derived Colors
-  const textColor = getHSL(textHue, 100, 50);
-  const bgColor = isBgBlack ? "#000000" : getHSL(bgHue, 50, 10); 
-
-  const handleStart = async () => {
-    await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE);
-    setRunning(true);
-  };
-
-  const handleStop = async () => {
-    await ScreenOrientation.unlockAsync();
-    setRunning(false);
-  };
-
-  if (!fontsLoaded) {
     return (
-      <View style={styles.loader}>
-        <ActivityIndicator size="large" color="#39FF14" />
+      <View
+        style={[
+          styles.canvasContainer,
+          {
+            width: canvasWidth,
+            height: canvasHeight,
+            backgroundColor: backgroundColor,
+          },
+          isFullscreen && styles.fullscreenCanvas,
+        ]}
+      >
+        {/* LED Pixel Grid Background */}
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              flexDirection: "row",
+              flexWrap: "wrap",
+              opacity: 0.05,
+            },
+          ]}
+        >
+          {ledPixels}
+        </View>
+
+        {/* Scrolling Text */}
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              justifyContent: "center",
+              overflow: "hidden",
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.scrollText,
+              {
+                fontSize: fontSize,
+                color: textColor,
+                left: scrollXRef.current,
+                textShadowColor: textColor,
+                textShadowOffset: { width: 0, height: 0 },
+                textShadowRadius: 20,
+              },
+            ]}
+          >
+            {text}
+          </Text>
+        </View>
       </View>
-    );
+    )
   }
 
-  // --- RUNNING MODE ---
-  if (running) {
+  if (isFullscreen) {
     return (
-      <View style={[styles.container, { backgroundColor: bgColor }]}>
-        <StatusBar hidden />
-        <MarqueeText 
-          text={text} 
-          speed={speed} 
-          color={textColor} 
-          fontSize={windowHeight * 1.5}
-          height={windowHeight}
-          width={windowWidth} 
-          isRunning={true}
-        />
-        
-        {/* Scanline Overlay */}
-        <View style={styles.scanlines} pointerEvents="none" />
-
-        <TouchableOpacity style={styles.closeButton} onPress={handleStop}>
-          <Ionicons name="close-circle" size={40} color="rgba(255,255,255,0.3)" />
+      <View style={styles.fullscreenContainer}>
+        <StatusBar hidden={true} />
+        {renderCanvas()}
+        <TouchableOpacity style={styles.exitButton} onPress={() => setIsFullscreen(false)}>
+          <Text style={styles.exitButtonText}>EXIT</Text>
         </TouchableOpacity>
       </View>
-    );
+    )
   }
 
-  // --- SETTINGS MODE ---
   return (
-    <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-      <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="light-content" />
-        
-        <View style={styles.content}>
-          <Text style={styles.headerTitle}>PIXEL STUDIO</Text>
+    <View style={styles.mainContainer}>
+      <StatusBar barStyle="light-content" backgroundColor="#0a0e27" />
 
-          {/* Live Preview Box */}
-          <View style={[styles.previewBox, { backgroundColor: bgColor }]}>
-             <MarqueeText 
-                text={text || "TYPE TEXT"} 
-                speed={speed} 
-                color={textColor} 
-                fontSize={60} 
-                height={100}
-                width={windowWidth - 48}
-                isRunning={true}
-              />
-          </View>
+      <ScrollView
+        style={[styles.controlPanel, !isLandscape && styles.fullWidth]}
+        contentContainerStyle={styles.contentContainer}
+      >
+        {/* Header */}
+        <Text style={styles.title}>LED SCROLLER</Text>
 
-          {/* Controls */}
-          <View style={styles.controlsArea}>
-            
-            {/* Input */}
-            <View style={styles.section}>
-              <Text style={styles.label}>MESSAGE</Text>
-              <TextInput
-                value={text}
-                onChangeText={setText}
-                style={styles.input}
-                placeholder="ENTER TEXT"
-                placeholderTextColor="#555"
-              />
-            </View>
-
-            {/* Speed */}
-            <View style={styles.section}>
-              <View style={{flexDirection:'row', justifyContent:'space-between'}}>
-                <Text style={styles.label}>SPEED</Text>
-                <Text style={styles.valueLabel}>{Math.round(speed)}%</Text>
-              </View>
-              <Slider
-                style={{width: '100%', height: 40}}
-                minimumValue={1}
-                maximumValue={100}
-                value={speed}
-                onValueChange={setSpeed}
-                minimumTrackTintColor={textColor}
-                maximumTrackTintColor="#333"
-                thumbTintColor="#FFF"
-              />
-            </View>
-
-            {/* Text Color Picker */}
-            <ColorPicker label="TEXT COLOR" hue={textHue} setHue={setTextHue} />
-
-            {/* Background Color Picker */}
-            <View style={styles.section}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Text style={styles.label}>BACKGROUND</Text>
-                
-                {/* Toggle for Pure Black */}
-                <TouchableOpacity 
-                  onPress={() => setIsBgBlack(!isBgBlack)}
-                  style={[styles.toggleBtn, isBgBlack ? styles.toggleActive : null]}
-                >
-                  <Text style={{color: '#fff', fontSize: 10, fontFamily:'VT323_400Regular'}}>
-                    {isBgBlack ? "USE COLOR" : "USE BLACK"}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              {!isBgBlack && (
-                 <ColorPicker label="BG TINT" hue={bgHue} setHue={setBgHue} />
-              )}
-            </View>
-
-          </View>
-
-          <View style={{flex: 1}} />
-
-          <TouchableOpacity onPress={handleStart} style={[styles.startBtn, { shadowColor: textColor }]}>
-            <Text style={styles.startBtnText}>GO LIVE</Text>
-            <Ionicons name="play" size={24} color="#FFF" style={{marginLeft: 10}} />
-          </TouchableOpacity>
+        {/* Text Input Section */}
+        <View style={styles.section}>
+          <Text style={styles.label}>Message Text</Text>
+          <TextInput
+            style={styles.textInput}
+            value={text}
+            onChangeText={(value) => setText(value.slice(0, 50))}
+            placeholder="Enter your message..."
+            placeholderTextColor="#666666"
+            maxLength={50}
+          />
+          <Text style={styles.charCount}>{text.length}/50 characters</Text>
         </View>
-      </SafeAreaView>
-    </TouchableWithoutFeedback>
-  );
+
+        {/* Text Color Picker */}
+        <View style={styles.section}>
+          <Text style={styles.label}>Text Color</Text>
+          <TouchableOpacity
+            style={[styles.colorBox, { backgroundColor: textColor }]}
+            onPress={() => setShowTextColorPicker(!showTextColorPicker)}
+          >
+            <Text style={styles.colorBoxText}>{textColor.toUpperCase()}</Text>
+          </TouchableOpacity>
+
+          {showTextColorPicker && (
+            <View style={styles.gradientPickerContainer}>
+              <ScrollView horizontal style={styles.gradientBar}>
+                {[
+                  "#ff0000",
+                  "#ff7f00",
+                  "#ffff00",
+                  "#00ff00",
+                  "#0000ff",
+                  "#4b0082",
+                  "#9400d3",
+                  "#ff1493",
+                  "#00ffff",
+                  "#ff69b4",
+                  "#32cd32",
+                  "#ffa500",
+                ].map((color) => (
+                  <TouchableOpacity
+                    key={color}
+                    style={[
+                      styles.gradientColor,
+                      {
+                        backgroundColor: color,
+                        borderWidth: textColor === color ? 3 : 1,
+                        borderColor: textColor === color ? "#ffffff" : color,
+                      },
+                    ]}
+                    onPress={() => setTextColor(color)}
+                  />
+                ))}
+              </ScrollView>
+              <TextInput
+                style={styles.hexInput}
+                value={textColor}
+                onChangeText={setTextColor}
+                placeholder="#000000"
+                placeholderTextColor="#999999"
+              />
+            </View>
+          )}
+        </View>
+
+        {/* Background Color Picker */}
+        <View style={styles.section}>
+          <Text style={styles.label}>Background Color</Text>
+          <TouchableOpacity
+            style={[styles.colorBox, { backgroundColor: backgroundColor }]}
+            onPress={() => setShowBgColorPicker(!showBgColorPicker)}
+          >
+            <Text style={[styles.colorBoxText, { color: "#ffffff" }]}>{backgroundColor.toUpperCase()}</Text>
+          </TouchableOpacity>
+
+          {showBgColorPicker && (
+            <View style={styles.gradientPickerContainer}>
+              <ScrollView horizontal style={styles.gradientBar}>
+                {[
+                  "#000000",
+                  "#1a1a1a",
+                  "#333333",
+                  "#555555",
+                  "#0a0e27",
+                  "#1a0033",
+                  "#330000",
+                  "#003300",
+                  "#1a3a3a",
+                  "#2a2a4a",
+                  "#1f1f1f",
+                  "#0d0d0d",
+                ].map((color) => (
+                  <TouchableOpacity
+                    key={color}
+                    style={[
+                      styles.gradientColor,
+                      {
+                        backgroundColor: color,
+                        borderWidth: backgroundColor === color ? 3 : 1,
+                        borderColor: backgroundColor === color ? "#00ff00" : color,
+                      },
+                    ]}
+                    onPress={() => setBackgroundColor(color)}
+                  />
+                ))}
+              </ScrollView>
+              <TextInput
+                style={styles.hexInput}
+                value={backgroundColor}
+                onChangeText={setBackgroundColor}
+                placeholder="#000000"
+                placeholderTextColor="#999999"
+              />
+            </View>
+          )}
+        </View>
+
+        {/* Speed Control Section */}
+        <View style={[styles.section, styles.speedSection]}>
+          <Text style={styles.label}>Animation Speed</Text>
+          <View style={styles.speedContainer}>
+            <Text style={styles.speedValue}>{speed}</Text>
+            <View style={styles.speedSliderTrack}>
+              <View style={[styles.speedSliderFill, { width: `${(speed / 10) * 100}%` }]} />
+            </View>
+          </View>
+          <View style={styles.speedButtons}>
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
+              <TouchableOpacity
+                key={num}
+                style={[styles.speedButton, speed === num && styles.speedButtonActive]}
+                onPress={() => setSpeed(num)}
+              >
+                <Text style={[styles.speedButtonText, speed === num && styles.speedButtonTextActive]}>{num}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          <Text style={styles.speedHint}>Slow ← → Fast</Text>
+        </View>
+
+        {/* Start Button */}
+        <TouchableOpacity style={styles.startButton} onPress={() => setIsFullscreen(true)} activeOpacity={0.8}>
+          <Text style={styles.startButtonText}>START DISPLAY</Text>
+        </TouchableOpacity>
+
+        {/* Info Section */}
+        <View style={styles.infoSection}>
+          <Text style={styles.infoText}>💡 Tip: Use emoji in your message for extra flair!</Text>
+        </View>
+      </ScrollView>
+
+      {/* Preview Section */}
+      <View style={[styles.previewSection, !isLandscape && { marginTop: 16 }]}>
+        {renderCanvas()}
+        <Text style={styles.livePreviewLabel}>Live Preview</Text>
+      </View>
+    </View>
+  )
 }
 
-// --- Styles ---
 const styles = StyleSheet.create({
-  container: {
+  mainContainer: {
     flex: 1,
-    backgroundColor: "#121212",
+    flexDirection: "row",
+    backgroundColor: "#0a0e27",
+    padding: 16,
+    gap: 16,
   },
-  loader: {
-    flex:1, 
-    backgroundColor: '#000', 
-    justifyContent:'center', 
-    alignItems:'center'
+  fullWidth: {
+    width: "100%",
   },
-  content: {
-    flex: 1,
-    padding: 24,
-  },
-  headerTitle: {
-    fontFamily: 'VT323_400Regular',
-    fontSize: 32,
-    color: "#666",
-    textAlign: 'center',
-    marginBottom: 20,
-    letterSpacing: 4
-  },
-  // Preview
-  previewBox: {
-    height: 100,
-    borderRadius: 8,
-    marginBottom: 25,
+  controlPanel: {
+    backgroundColor: "#0f1428",
     borderWidth: 2,
-    borderColor: "#333",
-    overflow: 'hidden', 
-    justifyContent: 'center',
-    borderStyle: 'dashed'
-  },
-  // Controls
-  controlsArea: {
-    flex: 1,
-  },
-  section: {
-    marginBottom: 20,
-  },
-  label: {
-    color: "#888",
-    fontSize: 12,
-    fontWeight: "bold",
-    marginBottom: 8,
-    letterSpacing: 1,
-  },
-  valueLabel: {
-    color: "#FFF",
-    fontFamily: 'VT323_400Regular',
-    fontSize: 18
-  },
-  input: {
-    backgroundColor: "#1E1E1E",
-    fontFamily: 'VT323_400Regular',
-    color: "#FFF",
-    padding: 12,
-    borderRadius: 6,
-    fontSize: 24,
-    borderWidth: 1,
-    borderColor: "#333",
-  },
-  // Color Picker
-  gradientContainer: {
-    height: 30,
-    borderRadius: 15,
-    overflow: 'hidden',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#333'
-  },
-  colorPreview: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 1
-  },
-  toggleBtn: {
-    backgroundColor: '#333',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 4,
-    marginBottom: 5
-  },
-  toggleActive: {
-    backgroundColor: '#0055FF'
-  },
-  // Start Button
-  startBtn: {
-    backgroundColor: "#111",
-    paddingVertical: 16,
+    borderColor: "#00ff00",
     borderRadius: 8,
-    flexDirection: 'row',
-    justifyContent: "center",
-    alignItems: "center",
-    borderWidth: 1,
-    borderColor: '#333',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.8,
-    shadowRadius: 15,
-    marginBottom: 10
+    padding: 24,
+    flex: 0.5,
   },
-  startBtnText: {
-    color: "#FFF",
-    fontFamily: 'VT323_400Regular',
-    fontSize: 32,
+  contentContainer: {
+    paddingBottom: 24,
+  },
+  title: {
+    fontSize: 24,
+    fontWeight: "bold",
+    color: "#00ff00",
+    marginBottom: 24,
     letterSpacing: 2,
   },
-  // Running Mode
-  scanlines: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0)',
-    zIndex: 10,
-    borderWidth: 0,
+  section: {
+    marginBottom: 24,
   },
-  closeButton: {
+  label: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#00ffff",
+    marginBottom: 12,
+  },
+  textInput: {
+    backgroundColor: "#1a1f3a",
+    borderWidth: 2,
+    borderColor: "#00ff00",
+    borderRadius: 6,
+    padding: 12,
+    color: "#ffffff",
+    fontSize: 16,
+    fontFamily: "monospace",
+  },
+  charCount: {
+    fontSize: 12,
+    color: "#666666",
+    marginTop: 8,
+  },
+  colorBox: {
+    height: 60,
+    borderWidth: 2,
+    borderColor: "#00ff00",
+    borderRadius: 6,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  colorBoxText: {
+    fontWeight: "bold",
+    fontSize: 14,
+    fontFamily: "monospace",
+  },
+  gradientPickerContainer: {
+    marginTop: 12,
+    gap: 8,
+  },
+  gradientBar: {
+    flexDirection: "row",
+    backgroundColor: "#1a1f3a",
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: "#00ff00",
+    padding: 8,
+  },
+  gradientColor: {
+    width: 50,
+    height: 50,
+    borderRadius: 6,
+    marginRight: 8,
+  },
+  hexInput: {
+    backgroundColor: "#1a1f3a",
+    borderWidth: 1,
+    borderColor: "#00ff00",
+    borderRadius: 6,
+    padding: 12,
+    color: "#ffffff",
+    fontSize: 14,
+    fontFamily: "monospace",
+  },
+  speedSection: {
+    borderTopWidth: 1,
+    borderTopColor: "#00ff00",
+    paddingTop: 24,
+  },
+  speedContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 16,
+    marginBottom: 12,
+  },
+  speedValue: {
+    fontSize: 20,
+    fontWeight: "bold",
+    color: "#00ff00",
+    fontFamily: "monospace",
+    minWidth: 40,
+    textAlign: "center",
+  },
+  speedSliderTrack: {
+    flex: 1,
+    height: 8,
+    backgroundColor: "#333333",
+    borderRadius: 4,
+    overflow: "hidden",
+  },
+  speedSliderFill: {
+    height: "100%",
+    backgroundColor: "#00ff00",
+  },
+  speedButtons: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  speedButton: {
+    width: "18%",
+    paddingVertical: 6,
+    backgroundColor: "#1a1f3a",
+    borderWidth: 1,
+    borderColor: "#00ff00",
+    borderRadius: 4,
+    alignItems: "center",
+  },
+  speedButtonActive: {
+    backgroundColor: "#00ff00",
+  },
+  speedButtonText: {
+    color: "#00ff00",
+    fontWeight: "bold",
+    fontSize: 12,
+  },
+  speedButtonTextActive: {
+    color: "#000000",
+  },
+  speedHint: {
+    fontSize: 12,
+    color: "#666666",
+    marginTop: 12,
+    textAlign: "center",
+  },
+  startButton: {
+    backgroundColor: "#00ff00",
+    paddingVertical: 16,
+    borderRadius: 6,
+    marginTop: 24,
+    alignItems: "center",
+  },
+  startButtonText: {
+    color: "#000000",
+    fontWeight: "bold",
+    fontSize: 16,
+    letterSpacing: 1.5,
+  },
+  infoSection: {
+    marginTop: 24,
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: "#00ff00",
+  },
+  infoText: {
+    fontSize: 12,
+    color: "#666666",
+    fontFamily: "monospace",
+    lineHeight: 18,
+  },
+  previewSection: {
+    flex: 0.5,
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 16,
+  },
+  livePreviewLabel: {
+    textAlign: "center",
+    fontSize: 12,
+    color: "#00ffff",
+    opacity: 0.7,
+  },
+  canvasContainer: {
+    borderWidth: 4,
+    borderColor: "#00ff00",
+    borderRadius: 8,
+    overflow: "hidden",
+    backgroundColor: "#000000",
+  },
+  fullscreenCanvas: {
+    borderWidth: 0,
+    borderRadius: 0,
+    flex: 1,
+  },
+  fullscreenContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "#000000",
+  },
+  scrollText: {
+    fontFamily: "monospace",
+    fontWeight: "bold",
+    whiteSpace: "nowrap",
+  },
+  exitButton: {
     position: "absolute",
-    top: 20,
-    right: 20,
-    zIndex: 100,
-  }
-});
+    top: 16,
+    right: 16,
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    backgroundColor: "#00ff00",
+    borderRadius: 8,
+    zIndex: 10,
+  },
+  exitButtonText: {
+    color: "#000000",
+    fontWeight: "bold",
+    fontSize: 16,
+  },
+})

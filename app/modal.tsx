@@ -16,56 +16,65 @@ import {
 import Slider from '@react-native-community/slider';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import {
-  Play,
   X,
-  Type,
   Zap,
-  Palette,
   Sparkles,
-  Monitor,
+  Maximize2,
+  Layout,
+  Type,
 } from 'lucide-react-native';
 
-/* ---------- utilities ---------- */
+/* ---------- presets ---------- */
 
-const isValidHex = (hex) => /^#([0-9A-Fa-f]{6})$/.test(hex);
-
-/* ---------- app ---------- */
+const PRESETS = [
+  { name: 'CYBERPUNK', textH: 320, bgH: 240, bgL: 5, text: 'NEON NIGHTS' },
+  { name: 'MATRIX', textH: 120, bgH: 120, bgL: 2, text: 'FOLLOW THE RABBIT' },
+  { name: 'VAPORWAVE', textH: 190, bgH: 300, bgL: 10, text: 'AESTHETIC DREAM' },
+  { name: 'LAVA', textH: 20, bgH: 0, bgL: 5, text: 'WARNING HOT ZONE' },
+  { name: 'ICE', textH: 180, bgH: 210, bgL: 8, text: 'SUB ZERO MODE' },
+  { name: 'RETRO', textH: 45, bgH: 30, bgL: 6, text: 'GAME OVER INSERT COIN' },
+  { name: 'ULTRAVIOLET', textH: 270, bgH: 260, bgL: 4, text: 'SPECTRUM SIGNAL' },
+  { name: 'SIGNAL', textH: 0, bgH: 0, bgL: 3, text: 'EMERGENCY BROADCAST' },
+  { name: 'AQUA', textH: 190, bgH: 200, bgL: 6, text: 'DEEP FLOW CURRENT' },
+];
 
 export default function App() {
   const { width, height } = useWindowDimensions();
 
-  const [text, setText] = useState('NEON VIBES ⚡️');
-  const [textColor, setTextColor] = useState('#00FF00');
-  const [bgColor, setBgColor] = useState('#000000');
+  const [text, setText] = useState('LUMINA ENGINE');
+  const [textHue, setTextHue] = useState(180);
+  const [bgHue, setBgHue] = useState(0);
+  const [bgLightness, setBgLightness] = useState(0);
   const [speed, setSpeed] = useState(5);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isNeonGlow, setIsNeonGlow] = useState(true);
+  const [textWidth, setTextWidth] = useState(0);
+
+  const textColor = `hsl(${textHue},100%,50%)`;
+  const bgColor = `hsl(${bgHue},100%,${bgLightness}%)`;
 
   const scrollAnim = useRef(new Animated.Value(0)).current;
 
   /* ---------- orientation ---------- */
 
   useEffect(() => {
-    if (isFullscreen) {
-      ScreenOrientation.lockAsync(
-        ScreenOrientation.OrientationLock.LANDSCAPE
-      );
-    } else {
-      ScreenOrientation.lockAsync(
-        ScreenOrientation.OrientationLock.PORTRAIT
-      );
-    }
-
+    ScreenOrientation.lockAsync(
+      isFullscreen
+        ? ScreenOrientation.OrientationLock.LANDSCAPE
+        : ScreenOrientation.OrientationLock.PORTRAIT
+    );
     return () => ScreenOrientation.unlockAsync();
   }, [isFullscreen]);
 
   /* ---------- animation ---------- */
 
   useEffect(() => {
-    scrollAnim.setValue(0);
-    const duration = (11 - speed) * 2000;
+    if (!textWidth) return;
 
-    const animation = Animated.loop(
+    scrollAnim.setValue(0);
+    const duration = (11 - speed) * 1500;
+
+    const loop = Animated.loop(
       Animated.timing(scrollAnim, {
         toValue: 1,
         duration,
@@ -74,105 +83,61 @@ export default function App() {
       })
     );
 
-    animation.start();
-    return () => animation.stop();
-  }, [speed, text, width]);
+    loop.start();
+    return () => loop.stop();
+  }, [speed, text, width, textWidth]);
+
+  const applyPreset = (p) => {
+    setTextHue(p.textH);
+    setBgHue(p.bgH);
+    setBgLightness(p.bgL);
+    setText(p.text);
+  };
+
+  /* ---------- display ---------- */
+
+const Display = ({ fullscreen }) => {
+  const containerWidth = width * 3; // guaranteed runway
 
   const translateX = scrollAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [width, -width],
+    outputRange: [width, -containerWidth],
   });
 
-  /* ---------- components ---------- */
-
-  const ColorSection = ({ label, current, onSelect, presets, Icon }) => (
-    <View style={styles.section}>
-      <View style={styles.labelRow}>
-        <View style={styles.labelGroup}>
-          <Icon size={14} color="#737373" />
-          <Text style={styles.labelText}>{label}</Text>
-        </View>
-        <Text style={styles.hexText}>{current}</Text>
-      </View>
-
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-        {presets.map((c) => (
-          <TouchableOpacity
-            key={c}
-            onPress={() => onSelect(c)}
+  return (
+    <View style={[styles.displayContainer, { backgroundColor: bgColor }]}>
+      <Animated.View
+        style={{
+          width: containerWidth,
+          transform: [{ translateX }],
+        }}
+      >
+        <View style={{ flexDirection: 'row' }}>
+          <Text
+            numberOfLines={1}
+            allowFontScaling={false}
+            onLayout={(e) => setTextWidth(e.nativeEvent.layout.width)}
             style={[
-              styles.colorCircle,
-              { backgroundColor: c },
-              current === c && styles.activeColorCircle,
-            ]}
-          />
-        ))}
-      </ScrollView>
-    </View>
-  );
-
-  const HexPicker = ({ label, value, onChange }) => {
-    const [local, setLocal] = useState(value);
-
-    useEffect(() => setLocal(value), [value]);
-
-    return (
-      <View style={styles.section}>
-        <View style={styles.labelRow}>
-          <Text style={styles.labelText}>{label}</Text>
-          <View
-            style={[
-              styles.hexPreview,
-              { backgroundColor: isValidHex(local) ? local : '#000' },
-            ]}
-          />
-        </View>
-
-        <View style={styles.hexRow}>
-          <TextInput
-            value={local}
-            onChangeText={(v) =>
-              setLocal(v.startsWith('#') ? v.toUpperCase() : `#${v.toUpperCase()}`)
-            }
-            autoCapitalize="characters"
-            maxLength={7}
-            style={styles.hexInput}
-          />
-
-          <TouchableOpacity
-            onPress={() => isValidHex(local) && onChange(local)}
-            disabled={!isValidHex(local)}
-            style={[
-              styles.hexApply,
-              !isValidHex(local) && { opacity: 0.4 },
+              styles.scrollerText,
+              {
+                color: textColor,
+                fontSize: fullscreen ? height * 0.35 : height * 0.1,
+                textShadowColor: isNeonGlow ? textColor : 'transparent',
+                textShadowRadius: isNeonGlow ? 25 : 0,
+              },
             ]}
           >
-            <Text style={styles.hexApplyText}>APPLY</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-    );
-  };
+            {text}
+          </Text>
 
-  const Display = ({ fullscreen }) => (
-    <View style={[styles.displayContainer, { backgroundColor: bgColor }]}>
-      <Animated.View style={{ transform: [{ translateX }] }}>
-        <Text
-          style={[
-            styles.scrollerText,
-            {
-              color: textColor,
-              fontSize: fullscreen ? height * 0.3 : height * 0.08,
-              textShadowColor: isNeonGlow ? textColor : 'transparent',
-              textShadowRadius: isNeonGlow ? 15 : 0,
-            },
-          ]}
-        >
-          {text}
-        </Text>
+          {/* spacer prevents snap */}
+          <View style={{ width: 120 }} />
+        </View>
       </Animated.View>
     </View>
   );
+};
+
 
   /* ---------- fullscreen ---------- */
 
@@ -185,7 +150,7 @@ export default function App() {
           onPress={() => setIsFullscreen(false)}
           style={styles.closeButton}
         >
-          <X size={30} color="white" />
+          <X size={28} color="white" />
         </TouchableOpacity>
       </View>
     );
@@ -202,113 +167,79 @@ export default function App() {
       </View>
 
       <View style={styles.panel}>
-        <ScrollView contentContainerStyle={styles.panelContent}>
-          <View style={styles.panelHeader}>
-            <View style={styles.titleGroup}>
-              <View style={styles.iconBox}>
-                <Monitor size={20} color="#4ade80" />
-              </View>
-              <View>
-                <Text style={styles.titleMain}>LED ENGINE</Text>
-                <Text style={styles.titleSub}>MOBILE STUDIO</Text>
-              </View>
-            </View>
+        <View style={styles.dragHandle} />
 
+        <ScrollView contentContainerStyle={styles.panelContent} showsVerticalScrollIndicator={false}>
+          <View style={styles.panelHeader}>
+            <View>
+              <Text style={styles.titleMain}>CHROMA</Text>
+              <Text style={styles.titleSub}>VISUAL ENGINE</Text>
+            </View>
             <TouchableOpacity
               onPress={() => setIsNeonGlow((v) => !v)}
-              style={[
-                styles.glowToggle,
-                isNeonGlow && styles.glowToggleActive,
-              ]}
+              style={[styles.glowToggle, isNeonGlow && styles.glowToggleActive]}
             >
-              <Sparkles
-                size={20}
-                color={isNeonGlow ? '#4ade80' : '#737373'}
-              />
+              <Sparkles size={20} color={isNeonGlow ? '#000' : '#404040'} />
             </TouchableOpacity>
           </View>
 
           <View style={styles.section}>
             <View style={styles.labelGroup}>
-              <Type size={14} color="#737373" />
-              <Text style={styles.labelText}>TEXT CONTENT</Text>
+              <Layout size={14} color="#4ade80" />
+              <Text style={styles.labelText}>ENGINE PRESETS</Text>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.presetScroll}>
+              {PRESETS.map((p, i) => (
+                <TouchableOpacity key={i} onPress={() => applyPreset(p)} style={styles.presetCard}>
+                  <View style={[styles.presetPreview, { backgroundColor: `hsl(${p.bgH},100%,${p.bgL}%)` }]}>
+                    <View style={[styles.presetIndicator, { backgroundColor: `hsl(${p.textH},100%,50%)` }]} />
+                  </View>
+                  <Text style={styles.presetName}>{p.name}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+
+          <View style={styles.section}>
+            <View style={styles.labelGroup}>
+              <Type size={14} color="#4ade80" />
+              <Text style={styles.labelText}>BROADCAST CONTENT</Text>
             </View>
             <TextInput
               style={styles.input}
               value={text}
               onChangeText={(v) => setText(v.toUpperCase())}
-              placeholder="MESSAGE..."
-              placeholderTextColor="#404040"
+              placeholder="ENTER TEXT..."
+              placeholderTextColor="#262626"
             />
           </View>
 
           <View style={styles.section}>
             <View style={styles.labelRow}>
               <View style={styles.labelGroup}>
-                <Zap size={14} color="#737373" />
-                <Text style={styles.labelText}>MOTION FREQUENCY</Text>
+                <Zap size={14} color="#4ade80" />
+                <Text style={styles.labelText}>VELOCITY</Text>
               </View>
-              <Text style={styles.speedValue}>{speed.toFixed(1)} Hz</Text>
+              <Text style={styles.valueText}>{speed.toFixed(0)}</Text>
             </View>
             <Slider
               minimumValue={1}
               maximumValue={10}
               value={speed}
               onValueChange={setSpeed}
-              minimumTrackTintColor="#22c55e"
-              maximumTrackTintColor="#262626"
-              thumbTintColor="#ffffff"
+              minimumTrackTintColor="#4ade80"
+              maximumTrackTintColor="#1A1A1A"
+              thumbTintColor="#fff"
             />
           </View>
 
-          <ColorSection
-            label="CHROMA FILTER"
-            Icon={Palette}
-            current={textColor}
-            onSelect={setTextColor}
-            presets={[
-              '#00FF00',
-              '#FF2D55',
-              '#007AFF',
-              '#FFCC00',
-              '#FFFFFF',
-              '#BD00FF',
-              '#00F5FF',
-            ]}
-          />
-
-          <HexPicker
-            label="TEXT COLOR HEX"
-            value={textColor}
-            onChange={setTextColor}
-          />
-
-          <ColorSection
-            label="PANEL CORE"
-            Icon={Palette}
-            current={bgColor}
-            onSelect={setBgColor}
-            presets={[
-              '#000000',
-              '#0A0A0A',
-              '#0D0D14',
-              '#1A1A2E',
-              '#121212',
-            ]}
-          />
-
-          <HexPicker
-            label="BACKGROUND HEX"
-            value={bgColor}
-            onChange={setBgColor}
-          />
-
           <TouchableOpacity
             onPress={() => setIsFullscreen(true)}
-            style={styles.primaryButton}
+            style={styles.launchBtn}
+            activeOpacity={0.9}
           >
-            <Play size={20} color="black" />
-            <Text style={styles.buttonText}>ENTER FULLSCREEN</Text>
+            <Text style={styles.launchText}>START FULLSCREEN</Text>
+            <Maximize2 size={18} color="black" />
           </TouchableOpacity>
         </ScrollView>
       </View>
@@ -319,136 +250,147 @@ export default function App() {
 /* ---------- styles ---------- */
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#050505' },
-  header: { height: '30%' },
-  displayContainer: { flex: 1, justifyContent: 'center', overflow: 'hidden' },
+  container: { flex: 1, backgroundColor: '#000' },
+header: {
+  height: '35%',
+  justifyContent: 'center',
+  overflow: 'hidden',
+},
+
+displayContainer: {
+  flex: 1,
+  justifyContent: 'center',
+  overflow: 'hidden',
+},
+
+
   scrollerText: {
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
     fontWeight: '900',
     fontStyle: 'italic',
+    letterSpacing: -1,
+    flexShrink: 0,
+    includeFontPadding: false,
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
+
   panel: {
     flex: 1,
-    backgroundColor: '#0c0c0c',
-    borderTopLeftRadius: 40,
-    borderTopRightRadius: 40,
-    marginTop: -30,
-    paddingTop: 20,
+    backgroundColor: '#0A0A0A',
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    borderWidth: 1,
+    borderColor: '#1A1A1A',
   },
-  panelContent: { padding: 25, paddingBottom: 50 },
+
+  dragHandle: {
+    width: 36,
+    height: 4,
+    backgroundColor: '#1A1A1A',
+    borderRadius: 2,
+    alignSelf: 'center',
+    marginTop: 12,
+  },
+
+  panelContent: { padding: 24, paddingBottom: 60 },
+
   panelHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 30,
+    marginBottom: 32,
   },
-  titleGroup: { flexDirection: 'row', alignItems: 'center' },
-  iconBox: {
-    padding: 10,
-    backgroundColor: 'rgba(34,197,94,0.1)',
-    borderRadius: 12,
-    marginRight: 15,
+
+  titleMain: { color: 'white', fontWeight: '800', fontSize: 22, letterSpacing: 1 },
+  titleSub: { color: '#404040', fontSize: 10, fontWeight: '700', letterSpacing: 3 },
+
+  glowToggle: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: '#111',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  titleMain: { color: 'white', fontWeight: '900', fontSize: 18 },
-  titleSub: {
-    color: '#737373',
-    fontSize: 10,
-    fontWeight: 'bold',
-    letterSpacing: 2,
-  },
-  glowToggle: { padding: 10, borderRadius: 12, backgroundColor: '#262626' },
-  glowToggleActive: {
-    backgroundColor: 'rgba(34,197,94,0.2)',
-    borderColor: '#22c55e',
-    borderWidth: 1,
-  },
-  section: { marginBottom: 25 },
+
+  glowToggleActive: { backgroundColor: '#4ade80' },
+
+  section: { marginBottom: 32 },
+
   labelRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
+    marginBottom: 12,
   },
-  labelGroup: { flexDirection: 'row', alignItems: 'center' },
+
+  labelGroup: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+
   labelText: {
-    color: '#737373',
-    fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 2,
+    color: '#666',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.5,
   },
-  hexText: { color: '#525252', fontSize: 12 },
+
   input: {
-    backgroundColor: '#171717',
-    borderRadius: 15,
+    backgroundColor: '#111',
+    borderRadius: 16,
     padding: 18,
     color: 'white',
-    fontSize: 18,
-    fontFamily: 'monospace',
-  },
-  speedValue: { color: '#4ade80', fontSize: 20, fontWeight: '900' },
-  colorCircle: {
-    width: 45,
-    height: 45,
-    borderRadius: 23,
-    marginRight: 12,
-    borderWidth: 2,
-    borderColor: 'transparent',
-  },
-  activeColorCircle: {
-    borderColor: 'white',
-    transform: [{ scale: 1.1 }],
-  },
-  hexRow: { flexDirection: 'row', alignItems: 'center' },
-  hexInput: {
-    flex: 1,
-    backgroundColor: '#171717',
-    borderRadius: 12,
-    padding: 14,
-    color: 'white',
-    fontSize: 16,
-    fontFamily: 'monospace',
-  },
-  hexApply: {
-    marginLeft: 10,
-    backgroundColor: '#22c55e',
-    paddingHorizontal: 18,
-    paddingVertical: 14,
-    borderRadius: 12,
-  },
-  hexApplyText: {
-    color: 'black',
-    fontWeight: '900',
-    letterSpacing: 1,
-  },
-  hexPreview: {
-    width: 24,
-    height: 24,
-    borderRadius: 6,
+    fontSize: 15,
+    fontWeight: '600',
     borderWidth: 1,
-    borderColor: '#333',
+    borderColor: '#1A1A1A',
   },
-  primaryButton: {
-    backgroundColor: 'white',
-    padding: 20,
+
+  valueText: { color: 'white', fontSize: 12, fontWeight: '700' },
+
+  presetScroll: { marginTop: 12 },
+  presetCard: { marginRight: 16, alignItems: 'center' },
+
+  presetPreview: {
+    width: 50,
+    height: 50,
+    borderRadius: 15,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#222',
+  },
+
+  presetIndicator: { width: 20, height: 4, borderRadius: 2 },
+
+  presetName: {
+    color: '#444',
+    fontSize: 8,
+    fontWeight: '800',
+    marginTop: 8,
+  },
+
+  launchBtn: {
+    backgroundColor: '#fff',
+    padding: 22,
     borderRadius: 20,
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
+    gap: 12,
     marginTop: 10,
   },
-  buttonText: {
-    color: 'black',
-    fontWeight: '900',
-    marginLeft: 10,
-    letterSpacing: 1,
-  },
+
+  launchText: { color: 'black', fontWeight: '900', fontSize: 15 },
+
   fullscreenContainer: { flex: 1, backgroundColor: 'black' },
+
   closeButton: {
     position: 'absolute',
-    top: 40,
+    top: 30,
     right: 30,
-    padding: 10,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    borderRadius: 30,
+    width: 50,
+    height: 50,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderRadius: 25,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 });
